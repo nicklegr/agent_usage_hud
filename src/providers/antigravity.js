@@ -6,7 +6,75 @@ const { promisify } = require('util');
 
 const execAsync = promisify(exec);
 
+function runHiddenViaWscript(exe, args, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const vbsPath = path.join(__dirname, '..', '..', 'scripts', 'run-hidden.vbs');
+    const tmpOut = path.join(
+      os.tmpdir(),
+      `agent-usage-hud-agy-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`
+    );
+
+    const child = spawn('wscript.exe', ['//Nologo', '//B', vbsPath, exe, tmpOut], {
+      windowsHide: true,
+      shell: false,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        CI: '1',
+        TERM: 'dumb',
+        NO_COLOR: '1'
+      }
+    });
+
+    let settled = false;
+    const cleanup = () => {
+      try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch {}
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill(); } catch {}
+      cleanup();
+      reject(new Error('agy CLI timed out'));
+    }, timeoutMs);
+
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      reject(err);
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      let stdout = '';
+      try {
+        if (fs.existsSync(tmpOut)) {
+          stdout = fs.readFileSync(tmpOut, 'utf8');
+        }
+      } catch {}
+      cleanup();
+      if (code === 0 || stdout.includes('{')) {
+        resolve(stdout);
+      } else {
+        reject(new Error(`agy exited with code ${code}`));
+      }
+    });
+  });
+}
+
 function runHiddenCommand(exe, args, timeoutMs = 15000) {
+  if (process.platform === 'win32') {
+    const vbsPath = path.join(__dirname, '..', '..', 'scripts', 'run-hidden.vbs');
+    if (fs.existsSync(vbsPath)) {
+      return runHiddenViaWscript(exe, args, timeoutMs);
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, {
       windowsHide: true,
