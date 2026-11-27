@@ -6,19 +6,49 @@ const { promisify } = require('util');
 
 const execAsync = promisify(exec);
 
-function runHiddenViaConhost(exe, args, timeoutMs = 15000) {
+function ensureHiddenRunnerExe() {
+  const csPath = path.join(__dirname, '..', '..', 'scripts', 'hidden-run.cs');
+  if (!fs.existsSync(csPath)) return null;
+
+  const outExe = path.join(os.tmpdir(), 'agent-usage-hud-hidden-run.exe');
+  try {
+    if (fs.existsSync(outExe)) {
+      const csMtime = fs.statSync(csPath).mtimeMs;
+      const exeMtime = fs.statSync(outExe).mtimeMs;
+      if (exeMtime >= csMtime) return outExe;
+    }
+  } catch {}
+
+  const cscCandidates = [
+    path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
+  ];
+  const csc = cscCandidates.find((p) => fs.existsSync(p));
+  if (!csc) return null;
+
+  return new Promise((resolve) => {
+    const child = spawn(csc, ['/nologo', '/target:winexe', '/optimize', `/out:${outExe}`, csPath], {
+      windowsHide: true,
+      shell: false,
+      stdio: 'ignore'
+    });
+    child.on('error', () => resolve(null));
+    child.on('close', (code) => resolve(code === 0 && fs.existsSync(outExe) ? outExe : null));
+  });
+}
+
+async function runHiddenViaDesktop(exe, args, timeoutMs = 15000) {
+  const runnerExe = await ensureHiddenRunnerExe();
+  if (!runnerExe) return null;
+
   return new Promise((resolve, reject) => {
     const tmpOut = path.join(
       os.tmpdir(),
       `agent-usage-hud-agy-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`
     );
 
-    const quote = (s) => `"${String(s).replace(/"/g, '""')}"`;
-    const cmdLine = `"${quote(exe)} ${args.join(' ')} > ${quote(tmpOut)} 2>nul"`;
-
-    const child = spawn('conhost.exe', ['--headless', 'cmd.exe', '/d', '/c', cmdLine], {
+    const child = spawn(runnerExe, [tmpOut, exe, ...args], {
       windowsHide: true,
-      windowsVerbatimArguments: true,
       shell: false,
       stdio: 'ignore',
       env: {
@@ -70,9 +100,10 @@ function runHiddenViaConhost(exe, args, timeoutMs = 15000) {
   });
 }
 
-function runHiddenCommand(exe, args, timeoutMs = 15000) {
+async function runHiddenCommand(exe, args, timeoutMs = 15000) {
   if (process.platform === 'win32') {
-    return runHiddenViaConhost(exe, args, timeoutMs);
+    const deskResult = await runHiddenViaDesktop(exe, args, timeoutMs);
+    if (deskResult !== null) return deskResult;
   }
 
   return new Promise((resolve, reject) => {
