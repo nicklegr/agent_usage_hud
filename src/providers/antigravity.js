@@ -6,16 +6,19 @@ const { promisify } = require('util');
 
 const execAsync = promisify(exec);
 
-function runHiddenViaWscript(exe, args, timeoutMs = 15000) {
+function runHiddenViaConhost(exe, args, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
-    const vbsPath = path.join(__dirname, '..', '..', 'scripts', 'run-hidden.vbs');
     const tmpOut = path.join(
       os.tmpdir(),
       `agent-usage-hud-agy-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`
     );
 
-    const child = spawn('wscript.exe', ['//Nologo', '//B', vbsPath, exe, tmpOut], {
+    const quote = (s) => `"${String(s).replace(/"/g, '""')}"`;
+    const cmdLine = `"${quote(exe)} ${args.join(' ')} > ${quote(tmpOut)} 2>nul"`;
+
+    const child = spawn('conhost.exe', ['--headless', 'cmd.exe', '/d', '/c', cmdLine], {
       windowsHide: true,
+      windowsVerbatimArguments: true,
       shell: false,
       stdio: 'ignore',
       env: {
@@ -69,10 +72,7 @@ function runHiddenViaWscript(exe, args, timeoutMs = 15000) {
 
 function runHiddenCommand(exe, args, timeoutMs = 15000) {
   if (process.platform === 'win32') {
-    const vbsPath = path.join(__dirname, '..', '..', 'scripts', 'run-hidden.vbs');
-    if (fs.existsSync(vbsPath)) {
-      return runHiddenViaWscript(exe, args, timeoutMs);
-    }
+    return runHiddenViaConhost(exe, args, timeoutMs);
   }
 
   return new Promise((resolve, reject) => {
