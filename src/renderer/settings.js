@@ -22,7 +22,22 @@ function populateForm(cfg) {
   el('svc-muse-usageUrl').value = svc.muse?.usageUrl || 'https://muse.ai';
 }
 
+function formatDateTimeSec(ts) {
+  if (!ts) return '--:--:--';
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 function updateStatuses(state) {
+  const refreshBtn = el('btn-test-refresh');
+  if (refreshBtn) {
+    refreshBtn.disabled = Boolean(state.isRefreshing);
+    refreshBtn.textContent = state.isRefreshing ? '取得中...' : '今すぐ再取得';
+  }
+
   const byId = {};
   for (const item of state.items || []) {
     byId[item.id] = item;
@@ -38,8 +53,9 @@ function updateStatuses(state) {
     }
     const pct = item.primaryPercent !== null && item.primaryPercent !== undefined ? `${item.primaryPercent}%` : '--%';
     const sub = item.secondaryPercent !== null && item.secondaryPercent !== undefined ? ` / 週間: ${item.secondaryPercent}%` : '';
+    const timeLabel = formatDateTimeSec(item.updatedAt || state.lastUpdated);
     box.className = `status-box ${item.status === 'ok' ? 'ok' : 'warn'}`;
-    box.textContent = `[${item.status}] 5時間: ${pct}${sub}\n${item.detail || ''}`;
+    box.textContent = `[${item.status}] ${id === 'muse' ? '週間' : '5時間'}: ${pct}${sub} (更新: ${timeLabel})\n${item.detail || ''}`;
   }
 }
 
@@ -80,7 +96,16 @@ el('btn-save').addEventListener('click', async () => {
 });
 
 el('btn-test-refresh').addEventListener('click', async () => {
-  await window.hudApi.refreshNow();
+  const btn = el('btn-test-refresh');
+  btn.disabled = true;
+  btn.textContent = '取得中...';
+  try {
+    const nextState = await window.hudApi.refreshNow();
+    if (nextState) updateStatuses(nextState);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '今すぐ再取得';
+  }
 });
 
 el('btn-muse-login').addEventListener('click', () => {

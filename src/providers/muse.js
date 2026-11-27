@@ -80,7 +80,8 @@ async function fetchChunks(paths) {
   return Promise.all(
     paths.map((p) =>
       fetch(`${MUSE_ORIGIN}${p}`, {
-        headers: { Accept: '*/*', 'User-Agent': USER_AGENT }
+        headers: { Accept: '*/*', 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(10000)
       })
         .then((r) => (r.status === 200 ? r.text() : ''))
         .catch(() => '')
@@ -96,7 +97,8 @@ async function discoverSubscriptionActionId(cookieHeader) {
       Cookie: cookieHeader,
       Accept: 'text/html',
       'User-Agent': USER_AGENT
-    }
+    },
+    signal: AbortSignal.timeout(12000)
   });
   if (isSignedOut(pageRes)) return { signedOut: true };
   if (pageRes.status !== 200) {
@@ -154,7 +156,8 @@ async function postSubscriptionAction(cookieHeader, actionId) {
       'Content-Type': 'text/plain;charset=UTF-8',
       'User-Agent': USER_AGENT
     },
-    body: JSON.stringify([{ includeAgreement: true }])
+    body: JSON.stringify([{ includeAgreement: true }]),
+    signal: AbortSignal.timeout(12000)
   });
 }
 

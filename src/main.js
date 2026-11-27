@@ -136,6 +136,7 @@ async function refreshQuotas() {
   if (isRefreshing) return latestState;
   isRefreshing = true;
   broadcastState();
+  rebuildTrayMenu();
 
   try {
     const cfg = configStore.get();
@@ -150,6 +151,7 @@ async function refreshQuotas() {
   } finally {
     isRefreshing = false;
     broadcastState();
+    rebuildTrayMenu();
   }
   return latestState;
 }
