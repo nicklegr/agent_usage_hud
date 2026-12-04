@@ -37,7 +37,7 @@ function ensureHiddenRunnerExe() {
   });
 }
 
-async function runHiddenViaDesktop(exe, args, timeoutMs = 15000) {
+async function runHiddenViaDesktop(exe, args, env, timeoutMs) {
   const runnerExe = await ensureHiddenRunnerExe();
   if (!runnerExe) return null;
 
@@ -51,12 +51,7 @@ async function runHiddenViaDesktop(exe, args, timeoutMs = 15000) {
       windowsHide: true,
       shell: false,
       stdio: 'ignore',
-      env: {
-        ...process.env,
-        CI: '1',
-        TERM: 'dumb',
-        NO_COLOR: '1'
-      }
+      env
     });
 
     let settled = false;
@@ -100,9 +95,10 @@ async function runHiddenViaDesktop(exe, args, timeoutMs = 15000) {
   });
 }
 
-async function runHiddenCommand(exe, args, timeoutMs = 15000) {
+async function runHiddenCommand(exe, args, env, timeoutMs = 15000) {
+  const cliEnv = { ...env, CI: '1', TERM: 'dumb', NO_COLOR: '1' };
   if (process.platform === 'win32') {
-    const deskResult = await runHiddenViaDesktop(exe, args, timeoutMs);
+    const deskResult = await runHiddenViaDesktop(exe, args, cliEnv, timeoutMs);
     if (deskResult !== null) return deskResult;
   }
 
@@ -111,12 +107,7 @@ async function runHiddenCommand(exe, args, timeoutMs = 15000) {
       windowsHide: true,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        CI: '1',
-        TERM: 'dumb',
-        NO_COLOR: '1'
-      }
+      env: cliEnv
     });
 
     let stdout = '';
@@ -429,12 +420,14 @@ async function fetchAntigravityQuota(serviceConfig = {}) {
 
   // 2. Fallback to CLI / customCommand
   try {
+    // The CLI's background updater can open a separate console on Windows.
+    const env = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' };
     let stdout = '';
     if (customCommand) {
-      const res = await execAsync(customCommand, { timeout: 15000, windowsHide: true });
+      const res = await execAsync(customCommand, { timeout: 15000, windowsHide: true, env });
       stdout = res.stdout || '';
     } else {
-      stdout = await runHiddenCommand(cliPath, ['-p', '/usage', '--output-format', 'json'], 15000);
+      stdout = await runHiddenCommand(cliPath, ['-p', '/usage', '--output-format', 'json'], env, 15000);
     }
 
     let parsed;
