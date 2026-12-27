@@ -37,5 +37,7 @@ npm install
 - **Antigravity CLI (`agy`)**: キャッシュが無い場合は `agy -p /usage --output-format json` から自動取得します。
 
 ### 3. Meta Muse (`muse.ai`)
-設定画面の **「Muse にログイン (muse.ai)」** からサインインすると、アプリ内の永続セッションを使って `muse.ai` から週間残量・リセット日時を直接取得します。
-（Muse Code CLI の `~/.config/muse/auth.json` が存在する場合はそちらも自動検出します）
+以下の優先順位で週間残量・リセット日時を自動取得します：
+1. **Muse Code CLI**: `~/.config/muse/auth.json` が存在する場合
+2. **Muse Windows ローカルアプリ**: `%LOCALAPPDATA%\Packages\Facebook.Muse_*\LocalState\auth\muse.auth.tokens\` のセッション Cookie を読み取り専用で自動取得（HUD 側でのログイン不要）
+3. **HUD 内ログイン（フォールバック）**: 設定画面の **「Muse にログイン (muse.ai)」** からサインインした永続セッションを使用
