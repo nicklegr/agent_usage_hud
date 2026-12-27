@@ -106,17 +106,19 @@ async function discoverSubscriptionActionId(cookieHeader) {
   }
 
   const html = await pageRes.text();
-  const paths = extractChunkPaths(html).slice(0, 96);
+  const paths = extractChunkPaths(html).slice(0, 256);
   let combined = '';
 
   for (let i = 0; i < paths.length; i += 8) {
     const batch = await fetchChunks(paths.slice(i, i + 8));
-    combined += '\n' + batch.join('\n');
-    if (combined.length > 8 * 1024 * 1024) break;
+    for (const body of batch) {
+      const directId = /"([0-9a-f]{40,})",[^"]{0,200}"fetchSubscriptionAction"/.exec(body)?.[1];
+      if (directId) return { actionId: directId };
+    }
 
-    // Direct hit in case the server action is already in one of the initial chunks
-    const directId = /"([0-9a-f]{40,})",[^"]{0,200}"fetchSubscriptionAction"/.exec(combined)?.[1];
-    if (directId) return { actionId: directId };
+    if (combined.length < 12 * 1024 * 1024) {
+      combined += '\n' + batch.join('\n');
+    }
 
     // Follow lazy settings module loader chunks
     const modMatch = /\.A\((\d+)\)\.then\(\(\{[^}]*Settings/.exec(combined);
@@ -135,7 +137,6 @@ async function discoverSubscriptionActionId(cookieHeader) {
         if (id) return { actionId: id };
       }
     }
-    break;
   }
 
   throw new Error('fetchSubscriptionAction ID の検出に失敗しました');
