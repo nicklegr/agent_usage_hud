@@ -7,7 +7,9 @@
     "start": "electron .",
     "test:providers": "node src/providers/test-cli.js"
   },
-  "dependencies": {},
+  "dependencies": {
+    "koffi": "^3.6.0"
+  },
   "devDependencies": {
     "electron": "^35.0.0"
   }

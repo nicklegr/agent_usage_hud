@@ -267,22 +267,18 @@ function buildContextMenuTemplate() {
 
 function resetHudFrame() {
   if (!hudWindow || hudWindow.isDestroyed() || !hudWindow.isVisible()) return;
-  const cfg = configStore.get();
-  // Work around Windows DWM painting a phantom title bar background after closing a native menu
-  setTimeout(() => {
-    if (!hudWindow || hudWindow.isDestroyed() || !hudWindow.isVisible()) return;
-    hudWindow.hide();
-    hudWindow.showInactive();
-    if (cfg.alwaysOnTop) {
-      hudWindow.setAlwaysOnTop(true, 'screen-saver');
-    }
-  }, 40);
+  if (process.platform === 'win32' && require('./topmost').redrawFrame(hudWindow)) return;
+  hudWindow.hide();
+  hudWindow.showInactive();
+  if (configStore.get().alwaysOnTop) {
+    hudWindow.setAlwaysOnTop(true, 'screen-saver');
+  }
 }
 
 function buildContextMenu() {
   const menu = Menu.buildFromTemplate(buildContextMenuTemplate());
   menu.on('menu-will-close', () => {
-    resetHudFrame();
+    setTimeout(resetHudFrame, 40);
   });
   return menu;
 }
@@ -354,6 +350,9 @@ function createHudWindow() {
     }
   });
   hudWindow.removeMenu();
+  if (process.platform === 'win32') {
+    require('./topmost').watchTopmost(hudWindow, configStore);
+  }
 
   if (cfg.alwaysOnTop) {
     hudWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -412,6 +411,7 @@ function openSettingsWindow() {
   settingsWindow.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
   settingsWindow.on('closed', () => {
     settingsWindow = null;
+    resetHudFrame();
   });
 }
 
@@ -440,6 +440,7 @@ function openMuseLoginWindow() {
   museLoginWindow.loadURL(targetUrl);
   museLoginWindow.on('closed', () => {
     museLoginWindow = null;
+    resetHudFrame();
     refreshQuotas();
   });
 }
